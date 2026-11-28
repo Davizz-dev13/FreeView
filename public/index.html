@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeView — Gráficos en tiempo real</title>
+  <meta name="description" content="FreeView: plataforma propia de gráficos financieros en tiempo real estilo TradingView Supercharts, 100% gratis y sin límites." />
+  <meta property="og:title" content="FreeView" />
+  <meta property="og:description" content="Gráficos en tiempo real estilo TradingView Pro sin límites: cripto 24/7 WebSocket, acciones, ETFs, indicadores ilimitados, Fibo, Largo/Corto R:R, multipantalla y Bar Replay." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#131722" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23131722'/%3E%3Cpath d='M6 10h9v3H9.5v3H14v3H9.5v5H6V10zm11 0h3.4l2.9 9.5L26.2 10H29.5l-4.7 14h-3.1L17 10z' fill='%23ffffff'/%3E%3Ccircle cx='14' cy='23' r='2' fill='%232962ff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER TOOLBAR (1:1 TradingView Supercharts order) -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <div class="brand" title="FreeView — Gráficos en tiempo real sin límites">
+          <span class="brand-badge">FV</span>
+          <span class="brand-text">FreeView</span>
+        </div>
+
+        <button id="btn-symbol-search" class="tb-btn symbol-btn" title="Buscar símbolo (atajo /)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          <strong id="active-symbol-label">NVDA</strong>
+          <span id="active-symbol-name" class="symbol-sub">NVIDIA</span>
+        </button>
+
+        <button id="btn-compare-symbol" class="tb-btn icon-only" title="Comparar o añadir símbolo (+)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        </button>
+
+        <div class="tb-sep" aria-hidden="true"></div>
+
+        <!-- TIMEFRAMES -->
+        <nav class="tf-group" aria-label="Temporalidades">
+          <button class="tb-btn tf-btn" data-interval="1m">1m</button>
+          <button class="tb-btn tf-btn" data-interval="5m">5m</button>
+          <button class="tb-btn tf-btn" data-interval="15m">15m</button>
+          <button class="tb-btn tf-btn" data-interval="1h">1h</button>
+          <button class="tb-btn tf-btn" data-interval="4h">4h</button>
+          <button class="tb-btn tf-btn active" data-interval="1d">1D</button>
+          <button class="tb-btn tf-btn" data-interval="1wk">1W</button>
+          <button class="tb-btn tf-btn" data-interval="1mo">1M</button>
+        </nav>
+
+        <div class="tb-sep" aria-hidden="true"></div>
+
+        <!-- CHART TYPE -->
+        <select id="chart-type-select" class="tb-select" aria-label="Tipo de gráfico" title="Tipo de gráfico">
+          <option value="candles">Velas</option>
+          <option value="heikin">Heikin-Ashi</option>
+          <option value="line">Línea</option>
+          <option value="area">Área</option>
+        </select>
+
+        <div class="tb-sep hide-sm" aria-hidden="true"></div>
+
+        <!-- INDICATORS -->
+        <button id="btn-indicators" class="tb-btn" title="Indicadores ilimitados (atajo I)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+          <span class="hide-sm">Indicadores</span>
+          <span id="ind-count-badge" class="pill-count">4</span>
+        </button>
+
+        <!-- ALERTS -->
+        <button id="btn-alerts-header" class="tb-btn" title="Alertas de precio">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M5 3L2 6M22 6l-3-3"/></svg>
+          <span class="hide-md">Alertas</span>
+          <span id="alerts-count-badge" class="pill-count alert-badge hidden">0</span>
+        </button>
+
+        <!-- BAR REPLAY -->
+        <button id="btn-replay" class="tb-btn" title="Reproducción de barras (Bar Replay)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 19l-9-7 9-7v14zM22 19l-9-7 9-7v14z"/></svg>
+          <span class="hide-md">Replay</span>
+        </button>
+
+        <div class="tb-sep hide-md" aria-hidden="true"></div>
+
+        <!-- UNDO / REDO -->
+        <div class="undo-group hide-md">
+          <button id="btn-top-undo" class="tb-btn icon-only" title="Deshacer dibujo (Ctrl+Z)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+          </button>
+          <button id="btn-top-redo" class="tb-btn icon-only" title="Rehacer dibujo (Ctrl+Shift+Z)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="live-status-pill" class="status-pill status-closed">
+          <span class="dot"></span><span>CONECTANDO…</span>
+        </div>
+        <button id="btn-poll-toggle" class="tb-btn icon-only" title="Pausar/Reanudar refresco automático">⏸</button>
+
+        <div class="tb-sep hide-sm" aria-hidden="true"></div>
+
+        <!-- MULTI-CHART LAYOUTS -->
+        <div class="layout-group hide-sm" role="group" aria-label="Multipantalla">
+          <button class="tb-btn icon-only active" data-layout="1" title="1 gráfico">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="12" rx="1.5"/></svg>
+          </button>
+          <button class="tb-btn icon-only" data-layout="2h" title="2 gráficos (lado a lado)">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/></svg>
+          </button>
+          <button class="tb-btn icon-only" data-layout="2v" title="2 gráficos (apilados)">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+          </button>
+          <button class="tb-btn icon-only" data-layout="4" title="4 gráficos (2×2)">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+          </button>
+        </div>
+
+        <div class="tb-sep hide-sm" aria-hidden="true"></div>
+
+        <!-- SETTINGS, SCREENSHOT, FULLSCREEN, SIDEBAR -->
+        <button id="btn-settings" class="tb-btn icon-only" title="Ajustes (Finnhub WS, refresco, copia JSON)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+
+        <button id="btn-screenshot" class="tb-btn icon-only hide-sm" title="Descargar captura PNG del gráfico">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+
+        <button id="btn-fullscreen" class="tb-btn icon-only hide-sm" title="Pantalla completa">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+
+        <button id="btn-sidebar-toggle" class="tb-btn icon-only" title="Mostrar / ocultar lista de seguimiento">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN BODY: LEFT DRAWING RAIL + CENTER (CHARTS + BOTTOM BAR) + RIGHT SIDEBAR -->
+    <div class="workspace">
+      <!-- LEFT VERTICAL ICON RAIL (TradingView Supercharts) -->
+      <aside class="left-toolbar" aria-label="Herramientas de dibujo">
+        <button class="tool-btn active" data-tool="cursor" title="Cruz / Cursor (Esc)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="trendline" title="Línea de tendencia (T)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="4" y1="19" x2="20" y2="5"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="hline" title="Línea horizontal S/R (H)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="channel" title="Canal paralelo — 3 clics (C)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="3" y1="15" x2="17" y2="5"/><line x1="7" y1="20" x2="21" y2="10"/><line x1="5" y1="17.5" x2="19" y2="7.5" stroke-dasharray="2 2"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="fib" title="Retroceso de Fibonacci 0.236–0.786 (F)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="3" y1="5" x2="21" y2="5"/><line x1="3" y1="10" x2="21" y2="10" stroke-dasharray="2 2"/><line x1="3" y1="15" x2="21" y2="15" stroke="#26a69a"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="rect" title="Rectángulo / Zona oferta-demanda (R)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="6" width="16" height="12" rx="1.2"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="long" title="Posición Larga R:R (L)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="9" fill="rgba(38,166,154,0.28)" stroke="#26a69a"/><rect x="4" y="13" width="16" height="7" fill="rgba(239,83,80,0.28)" stroke="#ef5350"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="short" title="Posición Corta R:R (S)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="7" fill="rgba(239,83,80,0.28)" stroke="#ef5350"/><rect x="4" y="11" width="16" height="9" fill="rgba(38,166,154,0.28)" stroke="#26a69a"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="text" title="Nota de texto (X)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 6h14M12 6v13M9 19h6"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="measure" title="Regla / Medir rango y % (M)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 16L16 4l4 4L8 20l-4-4z"/><line x1="11" y1="9" x2="13" y2="11"/><line x1="8" y1="12" x2="10" y2="14"/></svg>
+        </button>
+
+        <div class="tool-sep"></div>
+
+        <!-- COLOR PICKER -->
+        <div class="color-picker-wrap">
+          <button id="btn-draw-color" class="tool-btn" title="Color de dibujo">
+            <span id="draw-color-dot" class="color-dot" style="background:#2962ff"></span>
+          </button>
+          <div id="draw-color-popover" class="color-popover hidden">
+            <button class="swatch active" data-draw-color="#2962ff" style="background:#2962ff" title="Azul TradingView"></button>
+            <button class="swatch" data-draw-color="#ab47bc" style="background:#ab47bc" title="Morado (Zonas)"></button>
+            <button class="swatch" data-draw-color="#26a69a" style="background:#26a69a" title="Verde"></button>
+            <button class="swatch" data-draw-color="#ef5350" style="background:#ef5350" title="Rojo"></button>
+            <button class="swatch" data-draw-color="#ffca28" style="background:#ffca28" title="Ámbar"></button>
+            <button class="swatch" data-draw-color="#e2e6f0" style="background:#e2e6f0" title="Blanco"></button>
+          </div>
+        </div>
+
+        <button id="btn-draw-magnet" class="tool-btn" title="Imán OHLC (ajusta a velas)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 4v7a6 6 0 0 0 12 0V4"/><line x1="6" y1="8" x2="9" y2="8"/><line x1="15" y1="8" x2="18" y2="8"/></svg>
+        </button>
+
+        <button id="btn-draw-lock" class="tool-btn" title="Bloquear dibujos">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </button>
+
+        <button id="btn-draw-hide" class="tool-btn" title="Ocultar / mostrar todos los dibujos">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+
+        <button id="btn-draw-clear" class="tool-btn danger" title="Eliminar dibujos del símbolo">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </aside>
+
+      <!-- CENTER COLUMN: MULTI-CHART STAGE + TRADINGVIEW BOTTOM BAR -->
+      <main class="charts-column" role="main">
+        <div class="charts-stage">
+          <div id="charts-grid" class="charts-grid layout-1"></div>
+        </div>
+
+        <!-- TRADINGVIEW BOTTOM BAR (Quick ranges + Madrid live clock + % / log / auto) -->
+        <footer class="bottom-bar" role="contentinfo">
+          <div class="bottom-ranges" role="group" aria-label="Rangos rápidos">
+            <button class="bb-btn" data-qrange="1D">1D</button>
+            <button class="bb-btn" data-qrange="5D">5D</button>
+            <button class="bb-btn" data-qrange="1M">1M</button>
+            <button class="bb-btn" data-qrange="3M">3M</button>
+            <button class="bb-btn" data-qrange="6M">6M</button>
+            <button class="bb-btn" data-qrange="YTD">YTD</button>
+            <button class="bb-btn" data-qrange="1A">1A</button>
+            <button class="bb-btn" data-qrange="5A">5A</button>
+            <button class="bb-btn" data-qrange="Todo">Todo</button>
+          </div>
+          <div class="bottom-right">
+            <span id="bottom-clock" class="bottom-clock">00:00:00 (UTC+1)</span>
+            <span class="bb-sep"></span>
+            <button id="btn-scale-pct" class="bb-btn" title="Escala porcentual">%</button>
+            <button id="btn-scale-log" class="bb-btn" title="Escala logarítmica">log</button>
+            <button id="btn-scale-auto" class="bb-btn active" title="Autoajustar escala">auto</button>
+          </div>
+        </footer>
+      </main>
+
+      <!-- RIGHT COLLAPSIBLE SIDEBAR (WATCHLIST TABLE + SYMBOL DETAILS + ALERTS) -->
+      <aside id="right-sidebar" class="right-sidebar" aria-label="Seguimiento y Alertas">
+        <div class="sb-tabs">
+          <button class="sb-tab active" data-sb-tab="watchlist">Lista de seguimiento</button>
+          <button class="sb-tab" data-sb-tab="alerts">Alertas</button>
+        </div>
+
+        <div id="sb-panel-watchlist" class="sb-panel">
+          <div class="sb-subbar">
+            <span>Mercados</span>
+            <button id="btn-wl-add" class="mini-btn primary">+ Símbolo</button>
+          </div>
+          <!-- TradingView 4-column Watchlist Header -->
+          <div class="wl-table-head">
+            <span>Símbolo</span>
+            <span class="r">Último</span>
+            <span class="r">Cmb</span>
+            <span class="r">Cmb %</span>
+          </div>
+          <div id="watchlist-list" class="wl-scroll"></div>
+          <div id="market-details-strip" class="market-details-strip"></div>
+        </div>
+
+        <div id="sb-panel-alerts" class="sb-panel hidden">
+          <form id="alert-form" class="alert-form">
+            <div class="af-head">Nueva alerta en <strong id="alert-sym-label">NVDA</strong></div>
+            <select id="alert-cond-select" class="input-dark">
+              <option value="above">Cruza por encima de (≥)</option>
+              <option value="below">Cruza por debajo de (≤)</option>
+            </select>
+            <input id="alert-price-input" type="number" step="any" required class="input-dark" placeholder="Precio objetivo" />
+            <input id="alert-note-input" type="text" maxlength="80" class="input-dark" placeholder="Nota opcional (ej. soporte clave)" />
+            <button type="submit" class="btn-primary full">Crear alerta</button>
+          </form>
+          <div id="alerts-list" class="alerts-scroll"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- MODAL: SYMBOL SEARCH / COMPARE -->
+  <div id="modal-search" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-search-title">
+    <div class="modal-card modal-search-card">
+      <div class="modal-header">
+        <h2 id="modal-search-title">Buscar símbolo global</h2>
+        <button class="modal-close" data-close-modal aria-label="Cerrar">×</button>
+      </div>
+      <div class="search-input-wrap">
+        <input id="search-input" type="text" class="input-dark search-lg" placeholder="Ticker o nombre (ej. NVDA, TSLA, BTC-USD, BBVA.MC, ^GSPC, EURUSD=X)…" autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: UNLIMITED INDICATORS -->
+  <div id="modal-indicators" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ind-title">
+    <div class="modal-card modal-ind-card">
+      <div class="modal-header">
+        <h2 id="modal-ind-title">Indicadores técnicos <span class="badge-free">SIN LÍMITE</span></h2>
+        <button class="modal-close" data-close-modal aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-label">Añadir rápido (1 clic)</div>
+        <div class="quick-ind-grid">
+          <button class="qind-btn" data-quick-ind='{"type":"sma","period":20,"color":"#42a5f5"}'>+ SMA 20</button>
+          <button class="qind-btn" data-quick-ind='{"type":"sma","period":50,"color":"#2962ff"}'>+ SMA 50</button>
+          <button class="qind-btn" data-quick-ind='{"type":"sma","period":200,"color":"#ff9800"}'>+ SMA 200</button>
+          <button class="qind-btn" data-quick-ind='{"type":"ema","period":9,"color":"#26a69a"}'>+ EMA 9</button>
+          <button class="qind-btn" data-quick-ind='{"type":"ema","period":21,"color":"#ec407a"}'>+ EMA 21</button>
+          <button class="qind-btn" data-quick-ind='{"type":"bb","period":20,"mult":2,"color":"#2962ff"}'>+ Bollinger (20,2)</button>
+          <button class="qind-btn" data-quick-ind='{"type":"vwap","color":"#e040fb"}'>+ VWAP</button>
+          <button class="qind-btn" data-quick-ind='{"type":"supertrend","period":10,"mult":3,"color":"#26a69a"}'>+ SuperTrend</button>
+          <button class="qind-btn" data-quick-ind='{"type":"donchian","period":20,"color":"#26c6da"}'>+ Donchian (20)</button>
+          <button class="qind-btn" data-quick-ind='{"type":"rsi","period":14,"smaPeriod":14,"color":"#7e57c2"}'>+ RSI (14)</button>
+          <button class="qind-btn" data-quick-ind='{"type":"macd","fast":12,"slow":26,"signal":9,"color":"#2962ff"}'>+ MACD (12,26,9)</button>
+          <button class="qind-btn" data-quick-ind='{"type":"volume","color":"#26a69a"}'>+ Volumen</button>
+        </div>
+
+        <div class="section-label">Personalizado</div>
+        <form id="custom-ind-form" class="custom-ind-form">
+          <select id="cind-type" class="input-dark">
+            <option value="sma">SMA</option>
+            <option value="ema">EMA</option>
+            <option value="bb">Bollinger</option>
+            <option value="supertrend">SuperTrend</option>
+            <option value="donchian">Donchian</option>
+            <option value="rsi">RSI (subpanel)</option>
+            <option value="macd">MACD (subpanel)</option>
+            <option value="vwap">VWAP</option>
+          </select>
+          <input id="cind-period" type="number" min="2" max="500" value="20" class="input-dark" placeholder="Período" />
+          <input id="cind-mult" type="number" min="0.5" max="10" step="0.5" value="2" class="input-dark" placeholder="Mult" />
+          <input id="cind-color" type="color" value="#26c6da" class="color-input" />
+          <button type="submit" class="btn-primary">Añadir</button>
+        </form>
+
+        <div class="section-label">Activos ahora en el gráfico</div>
+        <div id="active-indicators-list" class="active-inds-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SETTINGS & BACKUP -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-set-title">
+    <div class="modal-card modal-settings-card">
+      <div class="modal-header">
+        <h2 id="modal-set-title">Ajustes de FreeView</h2>
+        <button class="modal-close" data-close-modal aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body settings-body">
+        <div class="setting-block">
+          <label for="poll-interval-select">Refresco automático (acciones, ETFs, índices, divisas)</label>
+          <select id="poll-interval-select" class="input-dark">
+            <option value="3000">Cada 3 segundos (rápido)</option>
+            <option value="5000">Cada 5 segundos (recomendado)</option>
+            <option value="10000">Cada 10 segundos</option>
+            <option value="0">Pausado (solo refresco manual)</option>
+          </select>
+          <p class="help-text">Las criptomonedas (BTC-USD, ETH-USD, SOL-USD…) siempre van en tiempo real tick a tick 24/7 por WebSocket directo de Coinbase Exchange.</p>
+        </div>
+
+        <div class="setting-block">
+          <label for="finnhub-key-input">Clave API gratuita de Finnhub (opcional — WebSocket bolsa USA)</label>
+          <input id="finnhub-key-input" type="password" class="input-dark" placeholder="Pega aquí tu API key gratuita de finnhub.io (opcional)" autocomplete="off" />
+          <div id="finnhub-status-text" class="finnhub-status"></div>
+          <p class="help-text">Se guarda únicamente en el <code>localStorage</code> de tu navegador (nunca sale a ningún servidor). Con una cuenta gratis en finnhub.io activa ticks sub-segundo en acciones USA.</p>
+        </div>
+
+        <div class="setting-block">
+          <label>Copia de seguridad (dibujos, lista, indicadores y alertas)</label>
+          <div class="btn-row">
+            <button type="button" id="btn-export-backup" class="btn-secondary">Exportar JSON</button>
+            <button type="button" id="btn-import-backup" class="btn-secondary">Importar JSON</button>
+            <button type="button" id="btn-reset-watchlist" class="btn-secondary danger">Restablecer lista</button>
+            <input id="import-file-input" type="file" accept="application/json" class="hidden" />
+          </div>
+        </div>
+
+        <div class="setting-block shortcuts-box">
+          <label>Atajos de teclado</label>
+          <div class="shortcuts-grid">
+            <span><kbd>/</kbd> Buscar símbolo</span>
+            <span><kbd>I</kbd> Indicadores</span>
+            <span><kbd>T</kbd> Tendencia</span>
+            <span><kbd>H</kbd> Horizontal S/R</span>
+            <span><kbd>C</kbd> Canal paralelo</span>
+            <span><kbd>F</kbd> Fibonacci 0.618</span>
+            <span><kbd>R</kbd> Rectángulo/Zona</span>
+            <span><kbd>L</kbd>/<kbd>S</kbd> Largo / Corto R:R</span>
+            <span><kbd>X</kbd> Nota de texto</span>
+            <span><kbd>M</kbd> Regla / Medir %</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal>Cancelar</button>
+        <button type="button" id="btn-save-settings" class="btn-primary">Guardar ajustes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="/js/indicators.js"></script>
+  <script src="/js/drawings.js"></script>
+  <script src="/js/feeds.js"></script>
+  <script src="/js/chart-pane.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
