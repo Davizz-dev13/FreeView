@@ -19,17 +19,17 @@ window.TabFeeds = (() => {
     {
       name: "cors.lol",
       build: (u) => `https://api.cors.lol/?url=${encodeURIComponent(u)}`,
-      timeoutMs: 9000,
+      timeoutMs: 8000,
     },
     {
       name: "allorigins",
       build: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-      timeoutMs: 12000,
+      timeoutMs: 5500,
     },
     {
       name: "codetabs",
       build: (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
-      timeoutMs: 10000,
+      timeoutMs: 5500,
     },
   ];
 
@@ -695,41 +695,46 @@ window.TabFeeds = (() => {
     if (inflightMap.has(dedupeKey)) return inflightMap.get(dedupeKey);
 
     const promise = runWithRelaySlot(async () => {
-      const now = Date.now();
       const relays = getRelayList();
-      // Put non-cooled relays first, cooled relays at the end as last resort
-      const ordered = [
-        ...relays.filter((r) => (relayCooldowns.get(r.name) || 0) <= now),
-        ...relays.filter((r) => (relayCooldowns.get(r.name) || 0) > now),
-      ];
-
-      let lastErr = null;
-      for (let i = 0; i < ordered.length; i++) {
-        const relay = ordered[i];
-        const host = YF_HOSTS[i % YF_HOSTS.length];
-        const targetUrl = `${host}${pathAndQuery}`;
-        try {
-          const data = await fetchJsonWithTimeout(relay.build(targetUrl), relay.timeoutMs);
-          relayCooldowns.delete(relay.name);
-          return data;
-        } catch (err) {
-          lastErr = err;
-          if (err?.status === 429 || err?.status >= 500 || err?.name === "AbortError") {
-            relayCooldowns.set(relay.name, Date.now() + 20000);
-          }
-        }
-      }
-
-      // One short backoff retry on primary relay (cors.lol token bucket refills quickly)
-      await new Promise((r) => setTimeout(r, 1500));
       const primary = relays[0];
+      const secondaries = relays.slice(1);
+      let lastErr = null;
+
+      // 1) Try primary relay first (fast path ~300ms)
       try {
-        const data = await fetchJsonWithTimeout(primary.build(`${YF_HOSTS[1]}${pathAndQuery}`), primary.timeoutMs);
+        const data = await fetchJsonWithTimeout(primary.build(`${YF_HOSTS[0]}${pathAndQuery}`), primary.timeoutMs);
         relayCooldowns.delete(primary.name);
         return data;
       } catch (err) {
-        throw lastErr || err || new Error("Puente CORS temporalmente ocupado");
+        lastErr = err;
+        relayCooldowns.set(primary.name, Date.now() + 12000);
       }
+
+      // 2) Race secondary public relays in parallel (max ~5.5s total instead of sequential 22s!)
+      if (secondaries.length > 0) {
+        try {
+          const raceTasks = secondaries.map((relay, idx) =>
+            fetchJsonWithTimeout(relay.build(`${YF_HOSTS[(idx + 1) % YF_HOSTS.length]}${pathAndQuery}`), relay.timeoutMs)
+          );
+          return await Promise.any(raceTasks);
+        } catch (aggErr) {
+          lastErr = aggErr?.errors?.[0] || lastErr;
+        }
+      }
+
+      // 3) Short backoff retry on primary relay (cors.lol rolling bucket refills after a few seconds)
+      for (const waitMs of [2000, 4000]) {
+        await new Promise((r) => setTimeout(r, waitMs));
+        try {
+          const data = await fetchJsonWithTimeout(primary.build(`${YF_HOSTS[1]}${pathAndQuery}`), primary.timeoutMs);
+          relayCooldowns.delete(primary.name);
+          return data;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      throw lastErr || new Error("Puente CORS temporalmente ocupado; reintenta en unos segundos");
     }).finally(() => {
       inflightMap.delete(dedupeKey);
     });
@@ -886,8 +891,9 @@ window.TabFeeds = (() => {
             );
           }
 
-          // Bounded chart fallback for up to 3 remaining missing symbols
-          const stillMissing = equityNeeded.filter((s) => !quotes[s]).slice(0, 3);
+          // Bounded chart fallback ONLY if spark partially succeeded (avoid bursting when relay is rate-limited)
+          const sparkSucceeded = Object.keys(quotes).some((k) => equityNeeded.includes(k));
+          const stillMissing = sparkSucceeded ? equityNeeded.filter((s) => !quotes[s]).slice(0, 2) : [];
           for (const sym of stillMissing) {
             try {
               const raw = await fetchYahooViaRelay(`/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=5d`);
