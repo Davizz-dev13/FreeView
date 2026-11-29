@@ -36,8 +36,8 @@
   const DEFAULT_PREFS = {
     layout: "1",
     panes: [
-      { symbol: "NVDA",    interval: "1d",  chartType: "candles", scaleMode: "normal" },
       { symbol: "BTC-USD", interval: "15m", chartType: "candles", scaleMode: "normal" },
+      { symbol: "NVDA",    interval: "1d",  chartType: "candles", scaleMode: "normal" },
       { symbol: "HYG",     interval: "1wk", chartType: "candles", scaleMode: "normal" },
       { symbol: "^IBEX",   interval: "1d",  chartType: "candles", scaleMode: "normal" },
     ],
@@ -605,10 +605,12 @@
 
   async function pollActiveNonCryptoPanes() {
     if (document.hidden || state.prefs.pollPaused) return;
+    const isStatic = window.TabFeeds.getModeSync() === "static";
     for (const pane of state.panes) {
       if (pane.replay.active) continue;
       if (window.TabFeeds.isCryptoCoinbaseSymbol(pane.symbol) && state.coinbaseStatus === "connected") continue;
       if (window.TabFeeds.isUsEquityFinnhubSymbol(pane.symbol) && state.finnhubStatus === "connected") continue;
+      if (isStatic && pane.meta?.marketState === "CLOSED") continue;
       pane.load(pane.symbol, pane.interval, true, pane.range);
     }
   }
@@ -619,9 +621,12 @@
     state.pollTimer = null;
     state.quoteTimer = null;
     if (state.prefs.pollPaused || state.prefs.pollMs <= 0) { updateLiveStatusBadge(); return; }
-    const ms = Math.max(3000, Number(state.prefs.pollMs) || 5000);
-    state.pollTimer = setInterval(pollActiveNonCryptoPanes, ms);
-    state.quoteTimer = setInterval(refreshWatchlistQuotes, Math.max(8000, ms * 2));
+    const isStatic = window.TabFeeds.getModeSync() === "static";
+    const baseMs = Math.max(3000, Number(state.prefs.pollMs) || 5000);
+    const paneMs = isStatic ? Math.max(15000, baseMs) : baseMs;
+    const quoteMs = isStatic ? Math.max(30000, baseMs * 4) : Math.max(8000, baseMs * 2);
+    state.pollTimer = setInterval(pollActiveNonCryptoPanes, paneMs);
+    state.quoteTimer = setInterval(refreshWatchlistQuotes, quoteMs);
     updateLiveStatusBadge();
   }
 
@@ -1180,21 +1185,34 @@
     // Settings modal
     $("btn-settings").addEventListener("click", () => {
       $("finnhub-key-input").value = window.TabFeeds.finnhub.apiKey || "";
+      const proxyInput = $("custom-proxy-input");
+      if (proxyInput) proxyInput.value = window.TabFeeds.getCustomBackendUrl() || "";
       $("poll-interval-select").value = String(state.prefs.pollMs || 5000);
       updateFinnhubStatusText();
+      updateDataModeStatusText();
       openModal("modal-settings");
     });
     $("btn-save-settings").addEventListener("click", () => {
       const key = $("finnhub-key-input").value.trim();
+      const prevProxy = window.TabFeeds.getCustomBackendUrl() || "";
+      const proxyUrl = ($("custom-proxy-input")?.value || "").trim();
       window.TabFeeds.finnhub.saveKey(key);
+      if (proxyUrl !== prevProxy) {
+        window.TabFeeds.saveCustomBackendUrl(proxyUrl);
+      }
       state.prefs.pollMs = parseInt($("poll-interval-select").value, 10) || 0;
       state.prefs.pollPaused = state.prefs.pollMs === 0;
       savePrefs();
       syncFeedSubscriptions();
       restartPollTimers();
       updateFinnhubStatusText();
+      updateDataModeStatusText();
       closeAllModals();
-      showToast("Ajustes guardados", key ? "Clave Finnhub guardada localmente." : "Preferencias actualizadas.", "success");
+      if (proxyUrl !== prevProxy) {
+        refreshWatchlistQuotes();
+        state.panes.forEach((p) => p.load(p.symbol, p.interval, false, p.range));
+      }
+      showToast("Ajustes guardados", key || proxyUrl ? "Configuración guardada localmente." : "Preferencias actualizadas.", "success");
     });
 
     $("btn-export-backup").addEventListener("click", exportBackup);
@@ -1263,6 +1281,20 @@
       unconfigured: "Sin configurar (opcional — acciones ya cargan en vivo vía Yahoo)",
     };
     el.textContent = labels[state.finnhubStatus] || state.finnhubStatus;
+  }
+
+  function updateDataModeStatusText() {
+    const el = $("data-mode-status");
+    if (!el) return;
+    const mode = window.TabFeeds.getModeSync();
+    const custom = window.TabFeeds.getCustomBackendUrl();
+    if (mode === "custom") {
+      el.textContent = `● Servidor propio activo (${custom})`;
+    } else if (mode === "server") {
+      el.textContent = "● Servidor local / Worker activo (/api/*)";
+    } else {
+      el.textContent = "● Modo GitHub Pages / estático (cripto 100 % directo · acciones vía puente CORS público)";
+    }
   }
 
   function init() {

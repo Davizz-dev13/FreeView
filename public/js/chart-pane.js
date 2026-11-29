@@ -298,7 +298,7 @@ window.TabChartPane = (() => {
       }
 
       try {
-        const data = await window.TabFeeds.fetchCandles(targetSym, targetIv, targetRange);
+        const data = await window.TabFeeds.fetchCandles(targetSym, targetIv, targetRange, { silent });
         if (seq !== this._loadSeq) return;
 
         this.meta = data;

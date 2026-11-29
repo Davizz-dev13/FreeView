@@ -1,22 +1,24 @@
 # FreeView
 
-Tu propia plataforma de gráficos financieros en tiempo real estilo **TradingView Supercharts**, 100 % tuya, sin suscripciones ni límites de indicadores, lista para ejecutar en tu PC con un solo clic (o desplegar gratis en tu propia cuenta de Cloudflare Workers).
+**Abrir online (GitHub Pages):** https://davizz-dev13.github.io/FreeView/
 
-## Arrancar en tu PC (sin `npm install`, cero dependencias)
+Tu propia plataforma de gráficos financieros en tiempo real estilo **TradingView Supercharts**, 100 % tuya, sin suscripciones ni límites de indicadores. Puedes abrirla directamente en el navegador desde GitHub Pages o ejecutarla en tu PC con un solo clic (o desplegarla gratis en tu propia cuenta de Cloudflare Workers).
 
+---
+
+## Cómo usar FreeView
+
+### 1. Online directo en GitHub Pages (sin instalar nada)
+Abre directamente: **https://davizz-dev13.github.io/FreeView/**
+- **Cripto (`BTC-USD`, `ETH-USD`, `SOL-USD`, etc.):** 100 % directo en tiempo real 24/7 por WebSocket y REST (Coinbase Exchange, con respaldo de Binance Vision), sin intermediarios.
+- **Acciones, ETFs, índices, bonos y divisas (`NVDA`, `HYG`, `^IBEX`, `SAN.MC`, `EURUSD=X`…):** vía puente CORS público contra Yahoo Finance (con caché y control de concurrencia). Si en algún momento el puente público se satura, en **Ajustes** puedes pegar tu propia clave gratuita de [finnhub.io](https://finnhub.io/), conectar tu propio Cloudflare Worker, o abrirlo en local con `Abrir_FreeView.bat`.
+
+### 2. En tu PC en local (sin `npm install`, cero dependencias)
 Solo necesitas **Node.js 18 o superior** (https://nodejs.org/).
+- **Windows:** doble clic en **`Abrir_FreeView.bat`** → arranca el servidor local (`/api/*`) y abre **`http://localhost:3456`**.
+- **macOS / Linux / Terminal:** `node server.mjs` → abre **`http://localhost:3456`** (puerto configurable con `PORT=8080 node server.mjs`).
 
-### En Windows
-Haz doble clic en **`Abrir_FreeView.bat`**. Arrancará el servidor local y abrirá automáticamente **`http://localhost:3456`** en tu navegador.
-
-### En macOS / Linux / Terminal
-```bash
-node server.mjs
-```
-Abre **`http://localhost:3456`** (puedes cambiar el puerto con `PORT=8080 node server.mjs`).
-
-### Despliegue opcional en tu propio Cloudflare Workers (gratis)
-Si algún día quieres tenerlo en la nube con tu propia cuenta de Cloudflare:
+### 3. Despliegue opcional en tu propio Cloudflare Workers (gratis)
 ```bash
 npx wrangler deploy
 ```
@@ -39,8 +41,8 @@ npx wrangler deploy
 
 ## Fuentes de datos (nota transparente)
 
-- **Criptomonedas (`BTC-USD`, `ETH-USD`, `SOL-USD` y cualquier par `*-USD`/`*-EUR` en Coinbase):** **tiempo real real tick a tick 24/7** directamente desde el navegador por WebSocket público de Coinbase Exchange (`wss://ws-feed.exchange.coinbase.com`), con Bid, Ask y Spread en directo.
-- **Acciones, ETFs, índices, bonos, divisas y materias primas (`NVDA`, `GOOGL`, `AAPL`, `HYG`, `SPY`, `QQQ`, `^IBEX`, `SAN.MC`, `EURUSD=X`, `^TNX`, `GC=F`, etc.):** datos intradía y diarios vía proxy propio (`server.mjs` / `_worker.js`) contra Yahoo Finance, con refresco automático cada 3–5 s cuando el mercado está abierto. *Nota: en fuentes gratuitas de bolsa, algunos mercados europeos o fuera de horario pueden presentar un ligero retraso respecto al feed oficial de bolsa.*
+- **Criptomonedas (`BTC-USD`, `ETH-USD`, `SOL-USD` y cualquier par `*-USD`/`*-EUR` en Coinbase):** **tiempo real tick a tick 24/7** directamente desde el navegador por WebSocket público de Coinbase Exchange (`wss://ws-feed.exchange.coinbase.com`), con velas históricas directas de Coinbase REST / Binance Vision y Bid, Ask y Spread en directo.
+- **Acciones, ETFs, índices, bonos, divisas y materias primas (`NVDA`, `GOOGL`, `AAPL`, `HYG`, `SPY`, `QQQ`, `^IBEX`, `SAN.MC`, `EURUSD=X`, `^TNX`, `GC=F`, etc.):** en local / Cloudflare Worker van por proxy propio (`/api/*`) contra Yahoo Finance; en GitHub Pages van por puente CORS público contra Yahoo Finance. *Nota: en fuentes gratuitas de bolsa, algunos mercados europeos o fuera de horario pueden presentar un ligero retraso respecto al feed oficial de bolsa.*
 - **Opcional — Ticks sub-segundo en bolsa USA (Finnhub):** en *Ajustes* puedes pegar tu propia clave gratuita de [finnhub.io](https://finnhub.io/) (se guarda únicamente en el `localStorage` de tu navegador) para activar WebSocket en vivo en acciones estadounidenses.
 
 ## Tests
