@@ -160,8 +160,16 @@ async function handleCandles(url) {
   const cfg = INTERVAL_MAP[intervalReq] || INTERVAL_MAP["1d"];
   const rangeReq = (url.searchParams.get("range") || cfg.defaultRange).trim();
   const includePrePost = url.searchParams.get("prepost") === "false" ? "false" : "true";
+  const beforeSec = Math.floor(Number(url.searchParams.get("before") || 0));
 
-  const path = `/v8/finance/chart/${encodeURIComponent(symbolRaw)}?interval=${encodeURIComponent(cfg.yf)}&range=${encodeURIComponent(rangeReq)}&includePrePost=${includePrePost}`;
+  const BACKFILL_SEC = {
+    "1m": 4 * 86400, "2m": 4 * 86400, "5m": 25 * 86400, "15m": 25 * 86400,
+    "30m": 25 * 86400, "1h": 90 * 86400, "4h": 180 * 86400,
+    "1d": 2 * 365 * 86400, "1wk": 5 * 365 * 86400, "1mo": 10 * 365 * 86400,
+  };
+  const path = beforeSec > 0
+    ? `/v8/finance/chart/${encodeURIComponent(symbolRaw)}?interval=${encodeURIComponent(cfg.yf)}&period1=${Math.max(0, beforeSec - (BACKFILL_SEC[intervalReq] || 25 * 86400))}&period2=${beforeSec}&includePrePost=${includePrePost}`
+    : `/v8/finance/chart/${encodeURIComponent(symbolRaw)}?interval=${encodeURIComponent(cfg.yf)}&range=${encodeURIComponent(rangeReq)}&includePrePost=${includePrePost}`;
   const raw = await fetchYahooJson(path);
 
   if (raw?.chart?.error) {

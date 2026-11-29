@@ -46,6 +46,21 @@ window.TabFeeds = (() => {
     "1mo": { yf: "1mo", defaultRange: "10y", aggSec: 0,     cbGran: 86400, bn: "1M",  aggMode: "month" },
   };
 
+  // Seconds of history requested per backfill step when the user scrolls left,
+  // bounded by each provider's limits (Yahoo intraday depth, Coinbase 300 bars/call).
+  const BACKFILL_WINDOW_SEC = {
+    "1m":  4 * 86400,
+    "2m":  4 * 86400,
+    "5m":  25 * 86400,
+    "15m": 25 * 86400,
+    "30m": 25 * 86400,
+    "1h":  90 * 86400,
+    "4h":  180 * 86400,
+    "1d":  2 * 365 * 86400,
+    "1wk": 5 * 365 * 86400,
+    "1mo": 10 * 365 * 86400,
+  };
+
   const LOCAL_CATALOG = [
     { symbol: "NVDA",     name: "NVIDIA Corporation",      exchange: "NASDAQ", type: "EQUITY",         typeDisp: "Equity" },
     { symbol: "GOOGL",    name: "Alphabet Inc.",           exchange: "NASDAQ", type: "EQUITY",         typeDisp: "Equity" },
@@ -690,12 +705,27 @@ window.TabFeeds = (() => {
     return relays.concat(PUBLIC_RELAYS);
   }
 
+  let relayRotation = 0;
+
+  // Healthy relays first (cooldown-aware), rotating the starting one so a
+  // rate-limited primary does not sink every request.
+  function orderedRelays() {
+    const now = Date.now();
+    const list = getRelayList().slice();
+    const healthy = list.filter((r) => (relayCooldowns.get(r.name) || 0) <= now);
+    const cooling = list.filter((r) => (relayCooldowns.get(r.name) || 0) > now);
+    const pool = healthy.length > 0 ? healthy : list;
+    const start = pool.length > 0 ? relayRotation++ % pool.length : 0;
+    const rotated = pool.slice(start).concat(pool.slice(0, start));
+    return healthy.length > 0 ? rotated.concat(cooling) : rotated;
+  }
+
   async function fetchYahooViaRelay(pathAndQuery) {
     const dedupeKey = `relay:${pathAndQuery}`;
     if (inflightMap.has(dedupeKey)) return inflightMap.get(dedupeKey);
 
     const promise = runWithRelaySlot(async () => {
-      const relays = getRelayList();
+      const relays = orderedRelays();
       const primary = relays[0];
       const secondaries = relays.slice(1);
       let lastErr = null;
@@ -815,6 +845,63 @@ window.TabFeeds = (() => {
     }
   }
 
+  // Older-history backfill: candles strictly before `beforeTime` (epoch seconds).
+  async function fetchOlderCryptoCandles(sym, cfg, intervalReq, before) {
+    // Coinbase: up to 300 bars per call with explicit start/end
+    const gran = cfg.cbGran || 86400;
+    const end = before - 1;
+    const start = Math.max(0, end - gran * 300);
+    const cbUrl = `https://api.exchange.coinbase.com/products/${encodeURIComponent(sym)}/candles?granularity=${gran}&start=${new Date(start * 1000).toISOString()}&end=${new Date(end * 1000).toISOString()}`;
+    try {
+      const rows = await fetchJsonWithTimeout(cbUrl, 9000);
+      const candles = parseCoinbaseCandles(rows, intervalReq).filter((c) => c.time < before);
+      if (candles.length) return candles;
+    } catch (_) {}
+    // Binance Vision fallback: up to 1000 bars ending at beforeTime
+    const pair = toBinancePair(sym);
+    if (!pair) return [];
+    try {
+      const bnUrl = `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(pair)}&interval=${encodeURIComponent(cfg.bn)}&limit=1000&endTime=${before * 1000 - 1}`;
+      const rows = await fetchJsonWithTimeout(bnUrl, 9000);
+      return parseBinanceKlines(rows, intervalReq).filter((c) => c.time < before);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function fetchOlderCandles(symbol, interval = "1d", beforeTime = 0) {
+    const sym = (symbol || "").trim().toUpperCase();
+    const cfg = INTERVAL_MAP[interval] || INTERVAL_MAP["1d"];
+    const before = Math.floor(Number(beforeTime));
+    if (!sym || !Number.isFinite(before) || before <= 0) return [];
+
+    const mode = await detectBackendMode();
+    if (mode === "server" || mode === "custom") {
+      try {
+        const params = new URLSearchParams({ symbol: sym, interval, before: String(before) });
+        const base = getApiBase(mode);
+        const res = await fetch(`${base}/api/candles?${params.toString()}`, { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) return [];
+        return (data.candles || []).filter((c) => c.time < before);
+      } catch (_) {
+        return [];
+      }
+    }
+
+    if (isCryptoCoinbaseSymbol(sym)) {
+      return fetchOlderCryptoCandles(sym, cfg, interval, before);
+    }
+
+    const winSec = BACKFILL_WINDOW_SEC[interval] || 25 * 86400;
+    const p2 = before - 1;
+    const p1 = Math.max(0, p2 - winSec);
+    const yfPath = `/v8/finance/chart/${encodeURIComponent(sym)}?interval=${encodeURIComponent(cfg.yf)}&period1=${p1}&period2=${p2}&includePrePost=true`;
+    const raw = await fetchYahooViaRelay(yfPath);
+    const parsed = parseYahooChart(raw, sym, interval, "", "yahoo_relay");
+    return (parsed.candles || []).filter((c) => c.time < before);
+  }
+
   async function fetchQuotes(symbols) {
     if (!symbols || symbols.length === 0) return {};
     const cleanSyms = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
@@ -891,9 +978,8 @@ window.TabFeeds = (() => {
             );
           }
 
-          // Bounded chart fallback ONLY if spark partially succeeded (avoid bursting when relay is rate-limited)
-          const sparkSucceeded = Object.keys(quotes).some((k) => equityNeeded.includes(k));
-          const stillMissing = sparkSucceeded ? equityNeeded.filter((s) => !quotes[s]).slice(0, 2) : [];
+          // Chart fallback per symbol for anything spark did not return (bounded)
+          const stillMissing = equityNeeded.filter((s) => !quotes[s]).slice(0, 8);
           for (const sym of stillMissing) {
             try {
               const raw = await fetchYahooViaRelay(`/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=5d`);
@@ -1301,6 +1387,7 @@ window.TabFeeds = (() => {
     clearCaches,
     aggregateCandles,
     fetchCandles,
+    fetchOlderCandles,
     fetchQuotes,
     searchSymbols,
     coinbase: coinbaseInstance,

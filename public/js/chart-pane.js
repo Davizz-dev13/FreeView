@@ -99,6 +99,7 @@ window.TabChartPane = (() => {
       this._loadSeq = 0;
       this._resizeObserver = null;
       this._lastHoverBar = null;
+      this._backfill = { inFlight: false, exhausted: false, lastAt: 0 };
 
       this.replay = { active: false, selecting: false, playing: false, index: -1, speed: 1, timer: null };
 
@@ -171,6 +172,7 @@ window.TabChartPane = (() => {
           try { sp.chart.timeScale().setVisibleLogicalRange(range); } catch (_) {}
         }
         this._syncingRange = false;
+        this._maybeBackfill(range);
       });
 
       this.chart.subscribeCrosshairMove((param) => {
@@ -280,6 +282,66 @@ window.TabChartPane = (() => {
       this._rebuildSeries(false);
     }
 
+    // Load older history when the user scrolls near the left edge of the chart.
+    async _maybeBackfill(range) {
+      if (!range || this.replay.active) return;
+      if (this._backfill.inFlight || this._backfill.exhausted) return;
+      if (Date.now() - this._backfill.lastAt < 800) return;
+      if (!this.fullCandles || this.fullCandles.length === 0) return;
+      if (typeof range.from !== "number" || range.from > 25) return;
+
+      const sym = this.symbol;
+      const iv = this.interval;
+      const before = this.fullCandles[0].time;
+      this._backfill.inFlight = true;
+      this._backfill.lastAt = Date.now();
+      try {
+        const older = await window.TabFeeds.fetchOlderCandles(sym, iv, before);
+        if (sym !== this.symbol || iv !== this.interval) return;
+        const fresh = (older || []).filter((c) => c && typeof c.time === "number" && c.time < before);
+        if (fresh.length === 0) {
+          this._backfill.exhausted = true;
+          return;
+        }
+        const byTime = new Map();
+        for (const c of fresh) byTime.set(c.time, c);
+        for (const c of this.fullCandles) byTime.set(c.time, c);
+        const merged = Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+        const added = merged.length - this.fullCandles.length;
+        if (added <= 0) {
+          this._backfill.exhausted = true;
+          return;
+        }
+        // Backfill compare series as well so they stay aligned
+        for (const ci of this.compareItems) {
+          try {
+            const ciBefore = ci.candles && ci.candles[0] ? ci.candles[0].time : before;
+            const cOlder = await window.TabFeeds.fetchOlderCandles(ci.symbol, iv, ciBefore);
+            const cFresh = (cOlder || []).filter((c) => c && typeof c.time === "number" && c.time < ciBefore);
+            if (cFresh.length > 0) {
+              const m = new Map();
+              for (const c of cFresh) m.set(c.time, c);
+              for (const c of ci.candles || []) m.set(c.time, c);
+              ci.candles = Array.from(m.values()).sort((a, b) => a.time - b.time);
+            }
+          } catch (_) {}
+        }
+        const ts = this.chart.timeScale();
+        let vr = null;
+        try { vr = ts.getVisibleLogicalRange(); } catch (_) {}
+        this.fullCandles = merged;
+        if (!this.replay.active) this.visibleCandles = this.fullCandles;
+        this._rebuildSeries(false, Boolean(this.range));
+        if (vr) {
+          try { ts.setVisibleLogicalRange({ from: vr.from + added, to: vr.to + added }); } catch (_) {}
+        }
+      } catch (_) {
+        // transient error (relay busy, provider hiccup): retry on next scroll
+      } finally {
+        this._backfill.inFlight = false;
+      }
+    }
+
     async load(symbol, interval, silent = false, range = "") {
       const targetSym = (symbol || this.symbol).toUpperCase();
       const targetIv = interval || this.interval;
@@ -290,6 +352,7 @@ window.TabChartPane = (() => {
       this.range = targetRange;
 
       if (changed && this.replay.active) this.exitReplay(true);
+      if (changed) this._backfill = { inFlight: false, exhausted: false, lastAt: 0 };
 
       const seq = ++this._loadSeq;
       if (!silent) {
@@ -302,8 +365,16 @@ window.TabChartPane = (() => {
         if (seq !== this._loadSeq) return;
 
         this.meta = data;
-        this.fullCandles = data.candles || [];
-        if (this.fullCandles.length === 0) throw new Error(`Sin velas disponibles para ${targetSym}`);
+        const fresh = data.candles || [];
+        if (fresh.length === 0) throw new Error(`Sin velas disponibles para ${targetSym}`);
+        // On background refreshes keep any backfilled history older than the fresh window
+        if (silent && !changed && this.fullCandles.length > 0) {
+          const firstFresh = fresh[0].time;
+          const older = this.fullCandles.filter((c) => c.time < firstFresh);
+          this.fullCandles = older.length > 0 ? older.concat(fresh) : fresh;
+        } else {
+          this.fullCandles = fresh;
+        }
 
         // Reload any active compare symbols on interval/range change
         if (changed && this.compareItems.length > 0) {
