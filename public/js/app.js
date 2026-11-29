@@ -344,7 +344,7 @@
 
     const meta = pane.meta;
     const mState = meta?.marketState || "UNKNOWN";
-    const lastTs = meta?.lastBarTime || meta?.regularMarketTime;
+    const lastTs = meta?.regularMarketTime || meta?.lastBarTime;
 
     if (mState === "REGULAR") {
       pill.className = "status-pill status-live";
