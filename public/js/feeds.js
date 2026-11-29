@@ -19,17 +19,17 @@ window.TabFeeds = (() => {
     {
       name: "cors.lol",
       build: (u) => `https://api.cors.lol/?url=${encodeURIComponent(u)}`,
-      timeoutMs: 8000,
+      timeoutMs: 14000,
     },
     {
       name: "allorigins",
       build: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-      timeoutMs: 5500,
+      timeoutMs: 10000,
     },
     {
       name: "codetabs",
       build: (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
-      timeoutMs: 5500,
+      timeoutMs: 9000,
     },
   ];
 
@@ -51,11 +51,11 @@ window.TabFeeds = (() => {
   const BACKFILL_WINDOW_SEC = {
     "1m":  4 * 86400,
     "2m":  4 * 86400,
-    "5m":  25 * 86400,
-    "15m": 25 * 86400,
-    "30m": 25 * 86400,
-    "1h":  90 * 86400,
-    "4h":  180 * 86400,
+    "5m":  12 * 86400,
+    "15m": 12 * 86400,
+    "30m": 12 * 86400,
+    "1h":  45 * 86400,
+    "4h":  90 * 86400,
     "1d":  2 * 365 * 86400,
     "1wk": 5 * 365 * 86400,
     "1mo": 10 * 365 * 86400,
@@ -753,7 +753,7 @@ window.TabFeeds = (() => {
       }
 
       // 3) Short backoff retry on primary relay (cors.lol rolling bucket refills after a few seconds)
-      for (const waitMs of [2000, 4000]) {
+      for (const waitMs of [2000, 4000, 6000]) {
         await new Promise((r) => setTimeout(r, waitMs));
         try {
           const data = await fetchJsonWithTimeout(primary.build(`${YF_HOSTS[1]}${pathAndQuery}`), primary.timeoutMs);
