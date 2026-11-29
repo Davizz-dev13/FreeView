@@ -330,6 +330,10 @@ window.TabFeeds = (() => {
     if (!result) throw new Error("Sin datos para el símbolo solicitado");
 
     const meta = result.meta || {};
+    // Un relay puede devolver contenido cacheado de otra URL: rechaza si el simbolo no coincide
+    if (meta.symbol && String(meta.symbol).toUpperCase() !== String(symbolRaw).toUpperCase()) {
+      throw new Error(`Datos no corresponden al simbolo solicitado (${symbolRaw})`);
+    }
     const timestamps = result.timestamp || [];
     const quote = result.indicators?.quote?.[0] || {};
     const opens = quote.open || [];

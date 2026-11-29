@@ -415,6 +415,12 @@ window.TabChartPane = (() => {
       } catch (err) {
         if (seq !== this._loadSeq) return;
         this.loadingEl.classList.add("hidden");
+        if (changed) {
+          // No dejar velas del simbolo/rango anterior bajo la etiqueta nueva
+          this.fullCandles = [];
+          this.visibleCandles = [];
+          this._clearAllSeries();
+        }
         if (!silent) {
           this.errorEl.textContent = `No se pudieron cargar datos para ${targetSym}: ${err.message}`;
           this.errorEl.classList.remove("hidden");
