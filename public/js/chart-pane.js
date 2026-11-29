@@ -416,10 +416,13 @@ window.TabChartPane = (() => {
         if (seq !== this._loadSeq) return;
         this.loadingEl.classList.add("hidden");
         if (changed) {
-          // No dejar velas del simbolo/rango anterior bajo la etiqueta nueva
+          // No dejar velas, meta ni leyenda del simbolo/rango anterior bajo la etiqueta nueva
           this.fullCandles = [];
           this.visibleCandles = [];
+          this.meta = null;
+          this._lastHoverBar = null;
           this._clearAllSeries();
+          this._renderLegend(null);
         }
         if (!silent) {
           this.errorEl.textContent = `No se pudieron cargar datos para ${targetSym}: ${err.message}`;
